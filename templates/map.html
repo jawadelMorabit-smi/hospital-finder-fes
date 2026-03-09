@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Hospital Finder Fès</title>
+    <meta charset="utf-8">
+    
+    <!-- Leaflet CSS (OpenStreetMap) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 28px;
+        }
+        
+        .container {
+            display: flex;
+            height: calc(100vh - 80px);
+        }
+        
+        .sidebar {
+            width: 350px;
+            background: white;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+        }
+        
+        #map {
+            flex: 1;
+        }
+        
+        .search-box {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .search-box h3 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+        
+        .form-group {
+            margin-bottom: 10px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #666;
+            font-size: 14px;
+        }
+        
+        select, input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #5568d3;
+        }
+        
+        .results {
+            margin-top: 20px;
+        }
+        
+        .hospital-card {
+            background: white;
+            border: 1px solid #e0e0e0;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .hospital-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            border-color: #667eea;
+        }
+        
+        .hospital-name {
+            font-weight: bold;
+            font-size: 16px;
+            color: #333;
+            margin-bottom: 8px;
+        }
+        
+        .hospital-info {
+            font-size: 14px;
+            color: #666;
+            margin: 4px 0;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            background: #e3f2fd;
+            color: #1976d2;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-right: 5px;
+        }
+        
+        .badge.urgent {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        /* ── GPS status bar ── */
+        .gps-status-bar {
+            background: #1a73e8;
+            color: white;
+            padding: 6px 20px;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        #gpsCoords { font-family: monospace; }
+
+        /* ── Pulsing GPS dot marker ── */
+        .gps-dot {
+            position: relative;
+            width: 20px;
+            height: 20px;
+        }
+        .gps-dot::after {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px; height: 12px;
+            background: #1a73e8;
+            border: 2px solid white;
+            border-radius: 50%;
+            box-shadow: 0 0 4px rgba(0,0,0,0.4);
+            z-index: 2;
+        }
+        .gps-pulse {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px; height: 20px;
+            background: rgba(26, 115, 232, 0.35);
+            border-radius: 50%;
+            animation: gps-anim 2s ease-out infinite;
+            z-index: 1;
+        }
+        @keyframes gps-anim {
+            0%   { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(3);   opacity: 0; }
+        }
+
+        /* ── GPS distance label in cards ── */
+        .gps-distance {
+            color: #1a73e8;
+            font-size: 13px;
+            margin: 4px 0;
+        }
+
+        /* ── GPS buttons ── */
+        .btn-gps {
+            background: #1a73e8;
+        }
+        .btn-gps:hover { background: #1558b0; }
+        .btn-gps-search {
+            background: #ea4335;
+        }
+        .btn-gps-search:hover { background: #b02a1f; }
+        .btn-gps-search:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        /* ── Panneau itinéraire ── */
+        .route-panel {
+            background: #fff8e1;
+            border: 1px solid #ffb300;
+            border-radius: 8px;
+            padding: 14px;
+            margin-bottom: 16px;
+            animation: slideIn 0.2s ease;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-6px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        .route-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 10px;
+        }
+        .route-title {
+            font-weight: bold;
+            font-size: 14px;
+            color: #e65100;
+            flex: 1;
+            margin-right: 8px;
+        }
+        .btn-close-route {
+            width: auto;
+            padding: 2px 8px;
+            background: transparent;
+            color: #999;
+            font-size: 16px;
+            line-height: 1;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .btn-close-route:hover { background: #f0f0f0; color: #333; }
+        .route-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .route-stat-box {
+            background: white;
+            border-radius: 6px;
+            padding: 8px 10px;
+            text-align: center;
+            border: 1px solid #ffe0b2;
+        }
+        .route-stat-icon { font-size: 18px; }
+        .route-stat-value {
+            font-size: 15px;
+            font-weight: bold;
+            color: #e65100;
+            display: block;
+        }
+        .route-stat-label {
+            font-size: 11px;
+            color: #888;
+        }
+        .route-destination {
+            font-size: 13px;
+            color: #555;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px solid #ffe0b2;
+        }
+        .route-loading {
+            text-align: center;
+            color: #e65100;
+            font-size: 13px;
+            padding: 6px 0;
+        }
+        /* ── Mode transport select ── */
+        .mode-selector {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 8px 4px;
+            font-size: 13px;
+            background: #f0f0f0;
+            color: #555;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .mode-btn.active {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+        .mode-btn:hover:not(.active) { background: #e0e0e0; }
+
+        /* ── Popup établissement ── */
+        .popup-content  { min-width: 170px; }
+        .popup-name     { font-weight: bold; font-size: 14px; color: #222; margin-bottom: 6px; line-height: 1.3; }
+        .popup-info     { font-size: 12px; color: #666; margin: 3px 0; }
+        .popup-route-btn {
+            display: block;
+            width: 100%;
+            margin-top: 10px;
+            padding: 7px 10px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 13px;
+            cursor: pointer;
+            text-align: center;
+        }
+        .popup-route-btn:hover { background: #5568d3; }
+        .popup-no-origin {
+            display: block;
+            width: 100%;
+            margin-top: 10px;
+            padding: 6px 10px;
+            background: #f5f5f5;
+            color: #999;
+            border: 1px dashed #ccc;
+            border-radius: 4px;
+            font-size: 12px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🏥 Hospital Finder - Fès</h1>
+        <p>Trouvez les hôpitaux et cliniques près de vous</p>
+    </div>
+
+    <!-- Barre de statut GPS (masquée par défaut) -->
+    <div id="gpsStatus" class="gps-status-bar" style="display:none;">
+        <span>📡 GPS actif —</span>
+        <span id="gpsCoords">---</span>
+    </div>
+
+    <div class="container">
+        <div class="sidebar">
+            <div class="search-box">
+                <h3>🔍 Rechercher</h3>
+                
+                <div class="form-group">
+                    <label>📍 Position de départ</label>
+                    <select id="position">
+                        {% for key, pos in positions.items() %}
+                        <option value="{{ pos.lat }},{{ pos.lon }}">{{ pos.name }}</option>
+                        {% endfor %}
+                        <option value="custom">Position personnalisée</option>
+                    </select>
+                </div>
+                
+                <div id="customCoords" style="display:none;">
+                    <div class="form-group">
+                        <label>Latitude</label>
+                        <input type="number" id="customLat" step="0.0001" placeholder="34.0331">
+                    </div>
+                    <div class="form-group">
+                        <label>Longitude</label>
+                        <input type="number" id="customLon" step="0.0001" placeholder="-5.0003">
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>📏 Rayon de recherche</label>
+                    <select id="radius">
+                        <option value="0.5">500m</option>
+                        <option value="1">1 km</option>
+                        <option value="2" selected>2 km</option>
+                        <option value="3">3 km</option>
+                        <option value="5">5 km</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>🚗 Mode de transport</label>
+                    <div class="mode-selector">
+                        <button class="mode-btn active" id="mode-foot"  onclick="setMode('foot')">🚶 Pied</button>
+                        <button class="mode-btn"        id="mode-car"   onclick="setMode('car')">🚗 Voiture</button>
+                        <button class="mode-btn"        id="mode-bike"  onclick="setMode('bike')">🚲 Vélo</button>
+                    </div>
+                </div>
+                
+                <button onclick="search()">Rechercher</button>
+                <button onclick="showAll()" style="margin-top: 10px; background: #28a745;">
+                    Afficher tous les hôpitaux
+                </button>
+
+                <!-- Boutons GPS -->
+                <hr style="margin: 14px 0; border-color: #e0e0e0;">
+                <p style="font-size:13px; color:#666; margin-bottom:8px;">📡 Localisation en temps réel</p>
+                <button id="gpsBtn" class="btn-gps" onclick="startGPSTracking()">
+                    📡 Ma position GPS
+                </button>
+                <button id="searchGpsBtn" class="btn-gps-search" onclick="searchAroundGPS()" disabled style="margin-top:8px;">
+                    🔍 Chercher autour de moi
+                </button>
+            </div>
+            
+            <div class="results">
+                <h3 style="margin-bottom: 15px;">Résultats</h3>
+
+                <!-- Panneau itinéraire (masqué par défaut) -->
+                <div id="routePanel" style="display:none;" class="route-panel">
+                    <div class="route-header">
+                        <span class="route-title" id="routeTitle">Itinéraire</span>
+                        <button class="btn-close-route" onclick="clearRoute()">✕</button>
+                    </div>
+                    <div id="routeDetails"></div>
+                </div>
+
+                <div id="resultsList"></div>
+            </div>
+        </div>
+        
+        <div id="map"></div>
+    </div>
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // Initialiser la carte OSM centrée sur Fès
+        const map = L.map('map').setView([34.0331, -5.0003], 13);
+        
+        // Ajouter les tuiles OpenStreetMap
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+        
+        let markers = [];
+        let userMarker = null;
+        let lastOriginPosition = null;   // position utilisée comme départ (GPS ou prédéfinie)
+        let travelMode = 'foot';          // 'foot' | 'car' | 'bike'
+        let _hospitalRegistry = [];       // référence globale pour les boutons inline des popups
+
+        // Callback accessible depuis les popups (onclick inline)
+        function _routeToHospital(idx) {
+            const h = _hospitalRegistry[idx];
+            if (h) showRouteTo(h);
+        }
+
+        // Génère le HTML du popup d'un établissement (index i dans le registre)
+        function _buildPopupHTML(hospital, idx) {
+            const hasOrigin = userGPSPosition || lastOriginPosition;
+            const distLine  = hospital.distance
+                ? `<div class="popup-info">📏 ${Math.round(hospital.distance)} m du point de recherche</div>`
+                : '';
+            const streetLine = hospital.street
+                ? `<div class="popup-info">📍 ${hospital.street}</div>`
+                : '';
+            const routeBtn = hasOrigin
+                ? `<button class="popup-route-btn" onclick="_routeToHospital(${idx})">🗺️ Voir l'itinéraire</button>`
+                : `<span class="popup-no-origin">📍 Lancez une recherche pour l'itinéraire</span>`;
+
+            return `
+                <div class="popup-content">
+                    <div class="popup-name">${hospital.name || 'Établissement sans nom'}</div>
+                    <span class="badge">${hospital.type || 'Non défini'}</span>
+                    ${distLine}
+                    ${streetLine}
+                    ${routeBtn}
+                </div>
+            `;
+        }
+
+        // Sélecteur de mode de transport
+        function setMode(mode) {
+            travelMode = mode;
+            ['foot', 'car', 'bike'].forEach(m => {
+                document.getElementById('mode-' + m).classList.toggle('active', m === mode);
+            });
+        }
+        
+        // Gérer le changement de position
+        document.getElementById('position').addEventListener('change', function() {
+            if (this.value === 'custom') {
+                document.getElementById('customCoords').style.display = 'block';
+            } else {
+                document.getElementById('customCoords').style.display = 'none';
+            }
+        });
+        
+        // Fonction de recherche
+        async function search() {
+            const posSelect = document.getElementById('position');
+            let lat, lon;
+            
+            if (posSelect.value === 'custom') {
+                lat = parseFloat(document.getElementById('customLat').value);
+                lon = parseFloat(document.getElementById('customLon').value);
+            } else {
+                [lat, lon] = posSelect.value.split(',').map(parseFloat);
+            }
+            
+            const radius = parseFloat(document.getElementById('radius').value);
+            
+            // Marquer la position de l'utilisateur
+            if (userMarker) map.removeLayer(userMarker);
+            userMarker = L.marker([lat, lon], {
+                icon: L.icon({
+                    iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+                    shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                    iconSize: [25, 41],
+                    iconAnchor: [12, 41]
+                })
+            }).addTo(map);
+            userMarker.bindPopup('<b>📍 Votre position</b>').openPopup();
+            
+            // Cercle de recherche
+            L.circle([lat, lon], {
+                radius: radius * 1000,
+                color: '#667eea',
+                fillColor: '#667eea',
+                fillOpacity: 0.1
+            }).addTo(map);
+            
+            // Centrer la carte
+            map.setView([lat, lon], 14);
+            lastOriginPosition = { lat, lon };
+            
+            // Appel API
+            const response = await fetch('/api/search', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({latitude: lat, longitude: lon, radius: radius})
+            });
+            
+            const hospitals = await response.json();
+            displayResults(hospitals);
+        }
+        
+        // Afficher tous les hôpitaux
+        async function showAll() {
+            const response = await fetch('/api/all');
+            const hospitals = await response.json();
+            displayResults(hospitals);
+            
+            // Ajuster la vue pour montrer tous les marqueurs
+            if (hospitals.length > 0) {
+                const bounds = L.latLngBounds(hospitals.map(h => [h.latitude, h.longitude]));
+                map.fitBounds(bounds);
+            }
+        }
+        
+        // Afficher les résultats
+        function displayResults(hospitals) {
+            // Supprimer les anciens marqueurs
+            markers.forEach(m => map.removeLayer(m));
+            markers = [];
+            
+            const resultsList = document.getElementById('resultsList');
+            
+            if (hospitals.length === 0) {
+                resultsList.innerHTML = '<p style="color: #999;">Aucun hôpital trouvé</p>';
+                return;
+            }
+            
+            resultsList.innerHTML = `<p style="color: #667eea; font-weight: bold; margin-bottom: 10px;">
+                ${hospitals.length} établissement(s) trouvé(s)
+            </p>`;
+
+            // Remplir le registre global (pour les callbacks inline des popups)
+            _hospitalRegistry = hospitals.slice();
+
+            hospitals.forEach((hospital, idx) => {
+                // Ajouter marqueur sur la carte
+                const marker = L.marker([hospital.latitude, hospital.longitude], {
+                    icon: L.icon({
+                        iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+                        shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                        iconSize: [25, 41],
+                        iconAnchor: [12, 41]
+                    })
+                }).addTo(map);
+
+                // Popup enrichi avec bouton itinéraire
+                marker.bindPopup(() => _buildPopupHTML(hospital, idx), { maxWidth: 240 });
+
+                // Clic sur le marqueur → itinéraire automatique
+                marker.on('click', () => {
+                    showRouteTo(hospital);
+                });
+                
+                markers.push(marker);
+                
+                // Ajouter carte dans la liste
+                const card = document.createElement('div');
+                card.className = 'hospital-card';
+                card.onclick = () => {
+                    map.setView([hospital.latitude, hospital.longitude], 16);
+                    marker.openPopup();
+                    showRouteTo(hospital);
+                };
+
+                card.innerHTML = `
+                    <div class="hospital-name">${hospital.name || 'Établissement ' + (hospital.id || '')}</div>
+                    <div class="hospital-info">
+                        <span class="badge">${hospital.type || 'Non défini'}</span>
+                    </div>
+                    ${hospital.distance ?
+                        `<div class="hospital-info">📏 ${Math.round(hospital.distance)}m (${Math.round(hospital.distance/80)} min à pied)</div>`
+                        : ''}
+                    <div class="gps-distance" data-lat="${hospital.latitude}" data-lon="${hospital.longitude}"></div>
+                    ${hospital.street ?
+                        `<div class="hospital-info">📍 ${hospital.street}</div>`
+                        : ''}
+                `;
+                
+                resultsList.appendChild(card);
+            });
+
+            // Si le GPS est actif, remplir immédiatement les distances
+            if (userGPSPosition) updateDistancesFromGPS();
+        }
+        
+        // ═══════════════════════════════════════════════════════
+        //  LOCALISATION GPS EN TEMPS RÉEL
+        // ═══════════════════════════════════════════════════════
+
+        let watchId = null;
+        let userGPSPosition = null;
+        let userGPSMarker = null;
+        let userGPSAccuracyCircle = null;
+
+        // Formule Haversine – distance en mètres entre deux coordonnées
+        function haversineDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const toRad = x => x * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat / 2) ** 2 +
+                      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                      Math.sin(dLon / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        // Démarre le suivi GPS en temps réel
+        function startGPSTracking() {
+            if (!navigator.geolocation) {
+                alert("La géolocalisation n'est pas supportée par ce navigateur.");
+                return;
+            }
+            const btn = document.getElementById('gpsBtn');
+            btn.textContent = '⏳ Localisation...';
+            btn.disabled = true;
+
+            watchId = navigator.geolocation.watchPosition(
+                onGPSSuccess,
+                onGPSError,
+                { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+            );
+        }
+
+        // Arrête le suivi GPS
+        function stopGPSTracking() {
+            if (watchId !== null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+            if (userGPSMarker)         { map.removeLayer(userGPSMarker);         userGPSMarker = null; }
+            if (userGPSAccuracyCircle) { map.removeLayer(userGPSAccuracyCircle); userGPSAccuracyCircle = null; }
+            clearRoute();
+            userGPSPosition = null;
+            document.getElementById('gpsStatus').style.display = 'none';
+            document.getElementById('searchGpsBtn').disabled = true;
+            // Effacer les labels de distance GPS dans les cartes
+            document.querySelectorAll('.gps-distance').forEach(el => el.textContent = '');
+
+            const btn = document.getElementById('gpsBtn');
+            btn.textContent = '📡 Ma position GPS';
+            btn.disabled = false;
+            btn.onclick = startGPSTracking;
+        }
+
+        // Callback succès watchPosition
+        function onGPSSuccess(position) {
+            const { latitude: lat, longitude: lon, accuracy } = position.coords;
+            userGPSPosition = { lat, lon, accuracy };
+
+            // Mettre à jour le marqueur pulsant
+            if (userGPSMarker)         map.removeLayer(userGPSMarker);
+            if (userGPSAccuracyCircle) map.removeLayer(userGPSAccuracyCircle);
+
+            const pulsingIcon = L.divIcon({
+                className: '',
+                html: '<div class="gps-dot"><div class="gps-pulse"></div></div>',
+                iconSize: [20, 20],
+                iconAnchor: [10, 10]
+            });
+            userGPSMarker = L.marker([lat, lon], { icon: pulsingIcon, zIndexOffset: 1000 }).addTo(map);
+            userGPSMarker.bindPopup(
+                `<b>📡 Votre position GPS</b><br>` +
+                `Lat: ${lat.toFixed(6)}<br>Lon: ${lon.toFixed(6)}<br>` +
+                `Précision: ±${Math.round(accuracy)} m`
+            );
+
+            // Cercle de précision
+            userGPSAccuracyCircle = L.circle([lat, lon], {
+                radius: accuracy,
+                color: '#1a73e8', fillColor: '#1a73e8',
+                fillOpacity: 0.08, weight: 1
+            }).addTo(map);
+
+            // Barre de statut
+            document.getElementById('gpsStatus').style.display = 'flex';
+            document.getElementById('gpsCoords').textContent =
+                `${lat.toFixed(6)}, ${lon.toFixed(6)}  ±${Math.round(accuracy)} m`;
+
+            // Premier fix : centrer la carte et activer les boutons
+            const btn = document.getElementById('gpsBtn');
+            if (btn.disabled) {
+                map.setView([lat, lon], 15);
+                btn.textContent = '🔴 Arrêter GPS';
+                btn.disabled = false;
+                btn.onclick = stopGPSTracking;
+            }
+            document.getElementById('searchGpsBtn').disabled = false;
+
+            // Recalculer les distances GPS pour les cartes affichées
+            updateDistancesFromGPS();
+        }
+
+        // Callback erreur watchPosition
+        function onGPSError(err) {
+            const msgs = {
+                1: 'Accès refusé à la géolocalisation.',
+                2: 'Position non disponible.',
+                3: 'Délai de géolocalisation dépassé.'
+            };
+            alert(msgs[err.code] || 'Erreur de géolocalisation.');
+            const btn = document.getElementById('gpsBtn');
+            btn.textContent = '📡 Ma position GPS';
+            btn.disabled = false;
+            btn.onclick = startGPSTracking;
+        }
+
+        // Met à jour les labels de distance GPS dans chaque carte résultat
+        function updateDistancesFromGPS() {
+            if (!userGPSPosition) return;
+            document.querySelectorAll('.gps-distance').forEach(el => {
+                const lat = parseFloat(el.dataset.lat);
+                const lon = parseFloat(el.dataset.lon);
+                const dist = haversineDistance(userGPSPosition.lat, userGPSPosition.lon, lat, lon);
+                const mins = Math.round(dist / 80);  // ~80 m/min à pied
+                el.textContent = `📡 ${Math.round(dist)} m de ma position (≈${mins} min)`;
+            });
+        }
+
+        // ─── Routing OSRM ─────────────────────────────────────────
+        // Serveurs publics OSRM (routing.openstreetmap.de)
+        const OSRM_BASE = {
+            foot: 'https://routing.openstreetmap.de/routed-foot/route/v1/foot',
+            car:  'https://routing.openstreetmap.de/routed-car/route/v1/driving',
+            bike: 'https://routing.openstreetmap.de/routed-bike/route/v1/bike'
+        };
+        const MODE_INFO = {
+            foot: { icon: '🚶', label: 'À pied',    color: '#2e7d32' },
+            car:  { icon: '🚗', label: 'En voiture', color: '#1565c0' },
+            bike: { icon: '🚲', label: 'À vélo',     color: '#e65100' }
+        };
+
+        let routePolyline = null;   // polyligne OSRM sur la carte
+
+        // Supprime le tracé et ferme le panneau itinéraire
+        function clearRoute() {
+            if (routePolyline) { map.removeLayer(routePolyline); routePolyline = null; }
+            document.getElementById('routePanel').style.display = 'none';
+            document.getElementById('routeDetails').innerHTML  = '';
+        }
+
+        // Formate la durée en secondes → "X min" ou "Xh Xmin"
+        function formatDuration(seconds) {
+            const m = Math.round(seconds / 60);
+            if (m < 60) return `${m} min`;
+            return `${Math.floor(m/60)}h ${m % 60}min`;
+        }
+
+        // Formate la distance en mètres → "X m" ou "X.X km"
+        function formatDist(meters) {
+            return meters >= 1000
+                ? `${(meters / 1000).toFixed(1)} km`
+                : `${Math.round(meters)} m`;
+        }
+
+        // Appel OSRM → tracé sur carte + panneau d'infos
+        async function showRouteTo(hospital) {
+            const origin = userGPSPosition || lastOriginPosition;
+
+            // Pas encore de position de départ : informer l'utilisateur
+            if (!origin) {
+                const panel = document.getElementById('routePanel');
+                document.getElementById('routeTitle').textContent = 'ℹ️ Position de départ manquante';
+                document.getElementById('routeDetails').innerHTML = `
+                    <div style="font-size:13px; color:#555; line-height:1.5;">
+                        Pour afficher l'itinéraire, choisissez d'abord une position :<br>
+                        • <b>Rechercher</b> avec une position prédéfinie<br>
+                        • <b>📡 Ma position GPS</b> pour votre position réelle
+                    </div>`;
+                panel.style.display = 'block';
+                panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                return;
+            }
+
+            // Afficher le panneau en mode "chargement"
+            const panel   = document.getElementById('routePanel');
+            const details = document.getElementById('routeDetails');
+            const title   = document.getElementById('routeTitle');
+            const mode    = MODE_INFO[travelMode];
+            const destName = hospital.name || 'Établissement sans nom';
+
+            title.textContent = `${mode.icon} Vers : ${destName}`;
+            details.innerHTML = `<div class="route-loading">⏳ Calcul de l'itinéraire...</div>`;
+            panel.style.display = 'block';
+            panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+            // Nettoyer l'ancien tracé
+            if (routePolyline) { map.removeLayer(routePolyline); routePolyline = null; }
+
+            const url = `${OSRM_BASE[travelMode]}/` +
+                        `${origin.lon},${origin.lat};` +
+                        `${hospital.longitude},${hospital.latitude}` +
+                        `?overview=full&geometries=geojson`;
+
+            try {
+                const resp = await fetch(url);
+                const data = await resp.json();
+
+                if (!data.routes || data.routes.length === 0) throw new Error('Aucun itinéraire');
+
+                const route    = data.routes[0];
+                const distM    = route.distance;
+                const durationS = route.duration;
+                const coords   = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+
+                // Tracer la polyligne
+                routePolyline = L.polyline(coords, {
+                    color: mode.color, weight: 5,
+                    opacity: 0.85,    lineJoin: 'round'
+                }).addTo(map);
+
+                map.fitBounds(routePolyline.getBounds().pad(0.18));
+
+                // Popup flottant au milieu du tracé
+                const mid = coords[Math.floor(coords.length / 2)];
+                L.popup({ closeButton: false, className: 'route-midpopup' })
+                    .setLatLng(mid)
+                    .setContent(
+                        `${mode.icon} <b>${formatDist(distM)}</b> — ${formatDuration(durationS)}`
+                    )
+                    .openOn(map);
+
+                // Panneau latéral
+                details.innerHTML = `
+                    <div class="route-stats">
+                        <div class="route-stat-box">
+                            <div class="route-stat-icon">📏</div>
+                            <span class="route-stat-value">${formatDist(distM)}</span>
+                            <span class="route-stat-label">Distance</span>
+                        </div>
+                        <div class="route-stat-box">
+                            <div class="route-stat-icon">⏱️</div>
+                            <span class="route-stat-value">${formatDuration(durationS)}</span>
+                            <span class="route-stat-label">Durée estimée</span>
+                        </div>
+                    </div>
+                    <div class="route-destination">
+                        ${mode.icon} <b>${mode.label}</b> · depuis votre position<br>
+                        📍 <b>${destName}</b>
+                        ${hospital.street ? `<br><span style="color:#888">${hospital.street}</span>` : ''}
+                        ${hospital.type   ? `<br><span class="badge">${hospital.type}</span>`       : ''}
+                    </div>
+                `;
+
+            } catch (err) {
+                // Fallback : ligne droite Haversine si OSRM échoue
+                const distM = haversineDistance(origin.lat, origin.lon,
+                                                hospital.latitude, hospital.longitude);
+                routePolyline = L.polyline(
+                    [[origin.lat, origin.lon], [hospital.latitude, hospital.longitude]],
+                    { color: '#e53935', weight: 3, dashArray: '7, 10', opacity: 0.8 }
+                ).addTo(map);
+                map.fitBounds(routePolyline.getBounds().pad(0.25));
+
+                details.innerHTML = `
+                    <div style="color:#c62828; font-size:12px; margin-bottom:8px;">
+                        ⚠️ Itinéraire routier non disponible — distance à vol d'oiseau affichée.
+                    </div>
+                    <div class="route-stats">
+                        <div class="route-stat-box">
+                            <div class="route-stat-icon">📏</div>
+                            <span class="route-stat-value">${formatDist(distM)}</span>
+                            <span class="route-stat-label">À vol d'oiseau</span>
+                        </div>
+                    </div>
+                    <div class="route-destination">
+                        📍 <b>${destName}</b>
+                        ${hospital.street ? `<br><span style="color:#888">${hospital.street}</span>` : ''}
+                    </div>
+                `;
+            }
+        }
+
+        // Cherche les établissements autour de la position GPS courante
+        async function searchAroundGPS() {
+            if (!userGPSPosition) return;
+            const { lat, lon } = userGPSPosition;
+            const radius = parseFloat(document.getElementById('radius').value);
+
+            // Marqueur position de départ (bleu standard)
+            if (userMarker) map.removeLayer(userMarker);
+            userMarker = L.marker([lat, lon], {
+                icon: L.icon({
+                    iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+                    shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                    iconSize: [25, 41], iconAnchor: [12, 41]
+                })
+            }).addTo(map);
+            userMarker.bindPopup('<b>📍 Position GPS de recherche</b>').openPopup();
+
+            L.circle([lat, lon], {
+                radius: radius * 1000,
+                color: '#ea4335', fillColor: '#ea4335', fillOpacity: 0.08
+            }).addTo(map);
+
+            map.setView([lat, lon], 14);
+            lastOriginPosition = { lat, lon };
+
+            const response = await fetch('/api/search', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ latitude: lat, longitude: lon, radius })
+            });
+            const hospitals = await response.json();
+            displayResults(hospitals);
+        }
+
+        // Charger tous les hôpitaux au démarrage
+        showAll();
+    </script>
+</body>
+</html>
